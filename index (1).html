@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ryan's Bingo Bash</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px 10px; background: #121216; color: #fff; font-family: system-ui, sans-serif; text-align: center; }
+main { max-width: 560px; margin: auto; }
+h1 { color: #f5d17a; margin: 8px 0; font-size: 2rem; }
+.instructions { margin: 8px 0 18px; color: #ccc; font-size: 0.95rem; }
+#board { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.letter { color: #f5d17a; font-size: 1.6rem; font-weight: bold; padding-bottom: 6px; }
+.square { appearance: none; min-width: 0; min-height: 0; width: 100%; aspect-ratio: 1; box-sizing: border-box; align-self: start; overflow: hidden; padding: 4px; border: 1px solid #696052; border-radius: 7px; background: #27272f; color: #fff; font: 600 clamp(10px, 2.8vw, 15px)/1.2 system-ui, sans-serif; overflow-wrap: anywhere; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.square.marked { background: #f5d17a; color: #241b0c; border-color: #f5d17a; }
+.square:focus-visible { outline: 3px solid white; outline-offset: -4px; }
+#status { min-height: 32px; margin-top: 20px; color: #f5d17a; font-weight: bold; }
+</style>
+</head>
+<body>
+<main>
+<h1>Ryan's Bingo Bash</h1>
+<p class="instructions">Tap a square to mark or unmark it.</p>
+<div id="board" aria-label="Bingo board"></div>
+<div id="status" role="status"></div>
+</main>
+<script>
+// EDIT YOUR BINGO PROMPTS HERE.
+// Add at least 24 unique prompts. Extra prompts are randomly sampled.
+const bingoSpaces = [
+  "Take a shot without grimacing",
+  "Take a shot with someone",
+  "Take a photo with the balloon tower",
+  "Juggle three objects for a least 5 seconds",
+  "Poke Richard",
+  "Poke the Birthday Boy",
+  "Someone says I'm pacing myself",
+  "Someone starts trauma dumping",
+  "Take a picture of someone snoozing",
+  "Photo bomb someone",
+  "Hear a story you've heard before",
+  "Poke Tanis",
+  "Take 5 unique photos of the same person without them knowing",
+  "Someone spills a drink",
+  "Bartend for someone (mix a cocktail)",
+  "Someone forgot your name",
+  "A disco ball drops",
+  "Request a song",
+  "Give a drink to a drinkless drinker",
+  "Balloon tower falls",
+  "Someone yaks",
+  "Someone says 'that actually tastes pretty good'",
+  "Audio issue",
+  "Someone arrives 1hr+ late",
+  "Make a cocktail from an online recipe",
+  "Change the song without anyone noticing",
+  "Blow bubbles!!!",
+  "Stick something on someone's back without them noticing",
+  "Steal something from someone's plate without them noticing",
+  "Sing to a song (full length)",
+  "Add a shot into someone's cup without them noticing"
+];
+
+const board = document.getElementById('board');
+const status = document.getElementById('status');
+const marked = new Set([12]);
+const storageKey = 'ryans-bingo-bash-v1';
+
+function loadProgress() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (saved && Array.isArray(saved.spaces) && saved.spaces.length === 25 &&
+        saved.spaces.every(space => typeof space === 'string') &&
+        Array.isArray(saved.marked) &&
+        saved.marked.every(i => Number.isInteger(i) && i >= 0 && i < 25)) {
+      return saved;
+    }
+  } catch (error) {
+    // Storage may be unavailable; the game still works.
+  }
+  return null;
+}
+
+function saveProgress(spaces) {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify({spaces, marked: [...marked]}));
+  } catch (error) {
+    // Continue playing even if storage is unavailable.
+  }
+}
+
+// Fisher-Yates shuffle: randomly reorder a copy of the prompt list.
+function shuffle(items) {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
+function updateStatus() {
+  const lines = [];
+  for (let i = 0; i < 5; i++) {
+    lines.push(Array.from({length: 5}, (_, j) => i * 5 + j));
+    lines.push(Array.from({length: 5}, (_, j) => j * 5 + i));
+  }
+  lines.push([0, 6, 12, 18, 24], [4, 8, 12, 16, 20]);
+  status.textContent = lines.some(line => line.every(i => marked.has(i)))
+    ? '🎉 BINGO!' : '';
+}
+
+// Shrink only the text that does not fit its square.
+function fitSquareText() {
+  for (const square of board.querySelectorAll('.square')) {
+    square.style.fontSize = '';
+    let size = parseFloat(getComputedStyle(square).fontSize);
+    while ((square.scrollHeight > square.clientHeight ||
+            square.scrollWidth > square.clientWidth) && size > 1) {
+      size = Math.max(1, size - 0.5);
+      square.style.fontSize = `${size}px`;
+    }
+  }
+}
+
+function generateBoard() {
+  const unique = [...new Set(bingoSpaces.map(s => s.trim()).filter(Boolean))];
+  if (unique.length < 24) {
+    status.textContent = 'Please add at least 24 unique bingo prompts.';
+    return;
+  }
+  const saved = loadProgress();
+  let spaces;
+  if (saved) {
+    spaces = saved.spaces;
+    marked.clear();
+    saved.marked.forEach(i => marked.add(i));
+  } else {
+    spaces = shuffle(unique).slice(0, 24);
+    spaces.splice(12, 0, 'FREE SPACE');
+    saveProgress(spaces);
+  }
+  for (const letter of 'BINGO') {
+    const heading = document.createElement('div');
+    heading.className = 'letter';
+    heading.textContent = letter;
+    board.appendChild(heading);
+  }
+  spaces.forEach((space, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'square';
+    button.textContent = space;
+    button.classList.toggle('marked', marked.has(index));
+    button.setAttribute('aria-pressed', String(marked.has(index)));
+    button.addEventListener('click', () => {
+      if (marked.has(index)) marked.delete(index);
+      else marked.add(index);
+      button.classList.toggle('marked', marked.has(index));
+      button.setAttribute('aria-pressed', String(marked.has(index)));
+      saveProgress(spaces);
+      updateStatus();
+    });
+    board.appendChild(button);
+  });
+  updateStatus();
+}
+generateBoard();
+fitSquareText();
+window.addEventListener('resize', fitSquareText);
+if (document.fonts) document.fonts.ready.then(fitSquareText);
+</script>
+</body>
+</html>
